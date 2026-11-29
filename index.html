@@ -1082,7 +1082,7 @@ function shadowsAt(L){const gl=R3.gl;gl.enable(gl.BLEND);gl.depthMask(false);for
 // ===== storage / settings =====
 const SKEY='yukigassen_v1';
 const DEF_LAYOUT={joy:[.15,.64],thr:[.875,.62],mk:[.745,.79],cr:[.925,.38],size:1};
-const SET={name:'',sens:1,inv:false,sound:true,qual:1,layout:JSON.parse(JSON.stringify(DEF_LAYOUT))};
+const SET={flip:false,name:'',sens:1,inv:false,sound:true,qual:1,layout:JSON.parse(JSON.stringify(DEF_LAYOUT))};
 const ROOM={myTeamN:3,enemyN:3,lives:3,time:180,stage:0,cpu:1,myChar:'yukito'};
 function loadSave(){try{const s=JSON.parse(localStorage.getItem(SKEY)||'null');if(s){if(s.set)Object.assign(SET,s.set);if(s.room)Object.assign(ROOM,s.room);if(!SET.layout||!SET.layout.joy)SET.layout=JSON.parse(JSON.stringify(DEF_LAYOUT))}}catch(e){}}
 function save(){try{localStorage.setItem(SKEY,JSON.stringify({set:SET,room:ROOM}))}catch(e){}}
@@ -1170,6 +1170,7 @@ function drawTitle(){
  btn('cpu','CPと対戦',bx,by,bw2,bh,{bg:'#FFD23F',px:22*u,fn:()=>{sndInit();SFX.tap();goScr('room')}});
  btn('online','オンライン対戦',bx,by+bh+14*u,bw2,bh*.86,{bg:'#FFFFFF',px:18*u,fn:()=>{SFX.tap();goScr('online')}});
  btn('set','せってい',bx,by+(bh+14*u)*2-6*u,bw2,bh*.8,{bg:'#E3EEF8',px:17*u,fn:()=>{SFX.tap();goScr('settings')}});
+ if(UI.rot){font(12*u,800);const fw=cx.measureText('画面の向きを反転').width+26*u;btn('flipq','画面の向きを反転',W-fw-12*u,12*u,fw,32*u,{px:12*u,flat:1,bg:'rgba(255,255,255,.85)',lw:2,fn:()=>{SET.flip=!SET.flip;save();resize(true)}})}
 }
 function stepper(id,label,val,x,y,w,h,dec,inc){const u=UI.u;
  txt(label,x,y+h/2,15*u,'#46566A','left',800);
@@ -1226,7 +1227,7 @@ function drawChars(){
 function drawSettings(){
  const W=UI.W,H=UI.H,u=UI.u;
  btn('back','◀ もどる',12*u,12*u,110*u,36*u,{px:14*u,flat:1,fn:()=>{save();goScr(UI.setFrom||'title')}});
- const pw=Math.min(520*u,W-40),px=(W-pw)/2,py=56*u,rh=Math.min(44*u,(H-py-20)/6.2);panel(px,py,pw,rh*5.6+16*u);
+ const pw=Math.min(520*u,W-40),px=(W-pw)/2,py=52*u,rh=Math.min(42*u,(H-py-16)/7.2);panel(px,py,pw,rh*6.6+16*u);
  const x=px+20*u,w=pw-40*u;let y=py+rh*.75;
  // sensitivity slider
  txt('カメラ感度',x,y,15*u,'#46566A','left',800);const sx=x+w*.38,sw=w*.5;rr(sx,y-4*u,sw,8*u,4*u,'#E3ECF5');const k=(SET.sens-.3)/(3-.3);rr(sx,y-4*u,sw*k,8*u,4*u,'#3F86D6');
@@ -1238,6 +1239,7 @@ function drawSettings(){
  tog('inv','上下の動き',SET.inv?'反転する':'ふつう',()=>SET.inv=!SET.inv);
  tog('snd','効果音',SET.sound?'オン':'オフ',()=>{SET.sound=!SET.sound});
  tog('ql','画質',['かるい','ふつう','きれい'][SET.qual],()=>{SET.qual=(SET.qual+1)%3;Q.scale=1;resize(true)});
+ tog('flip','画面の向き（縦ロック時）',SET.flip?'反転':'ふつう',()=>{SET.flip=!SET.flip;save();resize(true)});
  btn('lay','ボタンの位置を変える',x+w*.1,y-rh*.3,w*.8,rh*.85,{px:15*u,bg:'#FFD23F',fn:()=>{SFX.tap();goScr('layout')}});
 }
 function drawControls(alpha,edit){
@@ -1386,11 +1388,12 @@ function drawRotate(){const W=UI.W,H=UI.H,u=Math.min(W/390,H/844)*1.6;rr(0,0,W,H
 function drawSnow(){const W=UI.W,H=UI.H;cx.fillStyle='rgba(255,255,255,.85)';for(let i=0;i<46;i++){const sp=18+(i%5)*9;const x=(i*131.7+Math.sin(UI.t*.7+i)*20+UI.t*6)%W;const y=(i*71.3+UI.t*sp)%H;const s=1.4+(i%3);cx.beginPath();cx.arc(x,y,s,0,TAU);cx.fill()}}
 
 // ===== input =====
+function lp(e){const cx0=e.clientX,cy0=e.clientY;if(UI.rot===1)return[cy0,innerWidth-cx0];if(UI.rot===-1)return[innerHeight-cy0,cx0];return[cx0,cy0]}
 function hitBtn(x,y){for(let i=UI.btns.length-1;i>=0;i--){const b=UI.btns[i];if(x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)return b}return null}
 function inCirc(q,x,y,k){return Math.hypot(x-q.x,y-q.y)<q.r*(k||1)}
 ui.addEventListener('pointerdown',e=>{
  e.preventDefault();sndInit();if(SND.ctx&&SND.ctx.state==='suspended')SND.ctx.resume();
- const x=e.clientX,y=e.clientY,id=e.pointerId;try{ui.setPointerCapture(id)}catch(_){}
+ const [x,y]=lp(e),id=e.pointerId;try{ui.setPointerCapture(id)}catch(_){}
  if(UI.portrait)return;
  const b=hitBtn(x,y);
  if(b){if(b.slider){UI.slider={id,fn:b.slider};b.slider(x);return}UI.ptr.down=b.id;UI.ptr.downId=id;UI.ptr.btn=b;return}
@@ -1409,14 +1412,14 @@ ui.addEventListener('pointerdown',e=>{
 },{passive:false});
 function joyMove(x,y){const j=UI.joy,r=ctrlPos().joy.r;let dx=(x-j.bx)/r,dy=(y-j.by)/r;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}j.dx=dx;j.dy=dy}
 ui.addEventListener('pointermove',e=>{
- const x=e.clientX,y=e.clientY,id=e.pointerId;
+ const [x,y]=lp(e),id=e.pointerId;
  if(UI.slider&&UI.slider.id===id){UI.slider.fn(x);return}
  if(UI.layoutDrag&&UI.layoutDrag.id===id){const d=UI.layoutDrag;SET.layout[d.k]=[clamp((x+d.ox)/UI.W,.05,.95),clamp((y+d.oy)/UI.H,.12,.86)];return}
  if(UI.joy&&UI.joy.id===id){joyMove(x,y);return}
  if(UI.look&&UI.look.id===id){const dx=x-UI.look.x,dy=y-UI.look.y;UI.look.x=x;UI.look.y=y;lookBy(dx,dy)}
 },{passive:false});
 function lookBy(dx,dy){const k=SET.sens*.0065;CAM.yaw-=dx*k;CAM.pitch=clamp(CAM.pitch-(SET.inv?-dy:dy)*k*.85,-.55,.85)}
-function ptrUp(e){const id=e.pointerId,x=e.clientX,y=e.clientY;
+function ptrUp(e){const id=e.pointerId,[x,y]=lp(e);
  if(UI.slider&&UI.slider.id===id){UI.slider=null;save();return}
  if(UI.layoutDrag&&UI.layoutDrag.id===id){UI.layoutDrag=null;return}
  if(UI.ptr.downId===id){const b=UI.ptr.btn;UI.ptr.down=null;UI.ptr.downId=null;if(b&&x>=b.x-8&&x<=b.x+b.w+8&&y>=b.y-8&&y<=b.y+b.h+8&&b.fn)b.fn();return}
@@ -1443,12 +1446,13 @@ function applyHumanInput(dt){
 }
 // ===== online screens =====
 const DOMI={};
+const DOMBOX=(()=>{const d=document.createElement('div');Object.assign(d.style,{position:'fixed',left:'0',top:'0',zIndex:3,pointerEvents:'none'});document.body.appendChild(d);return d})();
 function domInput(id,ph,max,x,y,w,h,onEnter,init){
  let el=DOMI[id];
  if(!el){el=document.createElement('input');el.type='text';el.maxLength=max;el.placeholder=ph;el.autocomplete='off';el.spellcheck=false;el.setAttribute('autocapitalize','off');
-  Object.assign(el.style,{position:'fixed',zIndex:3,boxSizing:'border-box',fontSize:'16px',fontWeight:'700',fontFamily:FF,border:'2.5px solid #1E2B3C',borderRadius:'12px',padding:'0 12px',background:'#FFFFFF',color:'#1E2B3C',outline:'none'});
+  Object.assign(el.style,{position:'absolute',zIndex:3,boxSizing:'border-box',fontSize:'16px',fontWeight:'700',fontFamily:FF,border:'2.5px solid #1E2B3C',borderRadius:'12px',padding:'0 12px',background:'#FFFFFF',color:'#1E2B3C',outline:'none'});
   el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();el._enter&&el._enter(el.value)}});
-  if(init!=null)el.value=init;document.body.appendChild(el);DOMI[id]=el}
+  if(init!=null)el.value=init;el.style.pointerEvents='auto';el.style.position='absolute';DOMBOX.appendChild(el);DOMI[id]=el}
  el._enter=onEnter;
  Object.assign(el.style,{left:Math.round(x)+'px',top:Math.round(y)+'px',width:Math.round(w)+'px',height:Math.round(h)+'px',display:'block'});
  el._seen=UI.frame;return el}
@@ -1562,16 +1566,21 @@ function drawInvite(){
 const g3=document.getElementById('g3');
 const Q={scale:1,ft:[],lastAdj:0};
 let BOOT_ERR=null;
+const TOUCH=(()=>{try{return('ontouchstart' in window)||navigator.maxTouchPoints>0||matchMedia('(pointer: coarse)').matches}catch(e){return false}})();
+function rotCss(){const iw=innerWidth,ih=innerHeight;return UI.rot===1?'translate('+iw+'px,0) rotate(90deg)':UI.rot===-1?'translate(0,'+ih+'px) rotate(-90deg)':'none'}
 function resize(force){
- const W=innerWidth,H=innerHeight;const dpr=window.devicePixelRatio||1;
+ const iw=innerWidth,ih=innerHeight;const dpr=window.devicePixelRatio||1;
+ const rot=TOUCH&&ih>iw*1.05?(SET.flip?-1:1):0;
+ const W=rot?ih:iw,H=rot?iw:ih;
  const uiR=clamp(dpr,2,3);
- if(force||W!==UI.W||H!==UI.H||UI._dpr!==uiR){UI.W=W;UI.H=H;UI._dpr=uiR;UI.dpr=uiR;
+ if(force||W!==UI.W||H!==UI.H||UI._dpr!==uiR||rot!==UI.rot){UI.W=W;UI.H=H;UI._dpr=uiR;UI.dpr=uiR;UI.rot=rot;
   ui.width=Math.round(W*uiR);ui.height=Math.round(H*uiR);ui.style.width=W+'px';ui.style.height=H+'px';
-  UI.u=clamp(Math.min(W/844,H/390),.62,1.6);UI.portrait=H>W*1.05;}
+  UI.u=clamp(Math.min(W/844,H/390),.62,1.6);UI.portrait=!rot&&H>W*1.05;
+  const tf=rotCss();for(const el of[ui,g3,DOMBOX]){el.style.transformOrigin='0 0';el.style.transform=tf}DOMBOX.style.width=W+'px';DOMBOX.style.height=H+'px';}
  const base=[1.25,2,2][SET.qual]||2,top=[1.5,2,3][SET.qual]||2;
  const r3=clamp(dpr,base,top)*Q.scale;
  const w3=Math.round(W*r3),h3=Math.round(H*r3);
- if(g3.width!==w3||g3.height!==h3){g3.width=w3;g3.height=h3;g3.style.width=W+'px';g3.style.height=H+'px'}
+ if(g3.width!==w3||g3.height!==h3){g3.width=w3;g3.height=h3;g3.style.width=W+'px';g3.style.height=H+'px';g3.style.transformOrigin='0 0';g3.style.transform=rotCss()}
 }
 function adaptQuality(ms,now){
  Q.ft.push(ms);if(Q.ft.length>90)Q.ft.shift();
