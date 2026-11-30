@@ -1232,6 +1232,28 @@ function drawRoom(){
 }
 function statBars(c,x,y,w,u){const L=['移動','連投','飛距離','球速','雪玉づくり'];
  L.forEach((l,i)=>{const yy=y+i*20*u;txt(l,x,yy,12*u,'#46566A','left',800);const bx=x+78*u,bw=w-78*u;rr(bx,yy-4*u,bw,8*u,4*u,'#E3ECF5');rr(bx,yy-4*u,bw*c.st[i]/5,8*u,4*u,'#3F86D6')})}
+// character details: [good, weak, tip]
+const CHAR_INFO={ // '|' = preferred line break point
+ yukito:['どの距離でも|そつなく戦える','とびぬけた|武器はない','味方に足りない役を|選んで動こう'],
+ hayate:['足が一番速い。|ダッシュで|一気に近づける','飛距離が|一番短い','壁から壁へ走り、|横から当てよう'],
+ gonta:['連投が|一番速い','足が一番おそく、|逃げにくい','雪玉をためて、|一気に投げまくろう'],
+ shizuku:['一番遠くまで届く|山なりの球','球がおそく、|よけられやすい','壁の向こうに|かくれた相手をねらおう'],
+ rena:['一番速い球で、|よけられにくい','雪玉づくりが|一番おそい','1球ずつ、|しっかりねらって投げよう'],
+ mizore:['雪玉づくりが|一番速い','足と球が|おそめ','すぐ満タンにして、|先に投げ始めよう'],
+ kage:['かくれたまま|歩ける。|足も速め','持てる雪玉は|3個まで','しゃがんで近づき、|不意打ちしよう'],
+ tsurara:['球がまっすぐ飛んで、|ねらいやすい','連投がおそく、|足もおそめ','遠くから1人ずつ|ねらい撃ちしよう'],
+ popo:['体が小さく、|当たりにくい。|連投も速め','球がおそく、|飛距離も短め','前に出て、|相手の球を引きつけよう'],
+ daichi:['大きな雪玉で|当てやすい。|無敵時間も長い','足と雪玉づくりが|おそめ','体を張って|前に出よう'],
+};
+function wrapChunks(s,maxW,px,w){font(px,w);const out=[];let line='';
+ for(const ch of s.split('|')){if(cx.measureText(line+ch).width<=maxW){line+=ch;continue}
+  if(line){out.push(line);line=''}
+  if(cx.measureText(ch).width<=maxW){line=ch;continue}
+  for(const c of ch){if(cx.measureText(line+c).width>maxW&&line){out.push(line);line=c}else line+=c}}
+ if(line)out.push(line);return out}
+function statBarsNum(c,x,y,w,u,rowH){const L=['移動','連投','飛距離','球速','雪玉づくり'];
+ const V=[c.spd.toFixed(1)+'m/秒',c.cool.toFixed(2)+'秒',Math.round(c.rmax)+'m',Math.round(c.v)+'m/秒',c.make.toFixed(2)+'秒'];
+ L.forEach((l,i)=>{const yy=y+i*rowH;txt(l,x,yy,12.5*u,'#46566A','left',800);const bx=x+70*u,bw=w-70*u-62*u;rr(bx,yy-4*u,bw,8*u,4*u,'#E3ECF5');rr(bx,yy-4*u,bw*c.st[i]/5,8*u,4*u,'#3F86D6');txt(V[i],x+w,yy,11.5*u,'#1E2B3C','right',800)})}
 function drawChars(){
  const W=UI.W,H=UI.H,u=UI.u;
  const from=UI.charsFrom||'room';btn('back','◀ もどる',12*u,12*u,110*u,36*u,{px:14*u,flat:1,fn:()=>goScr(from)});
@@ -1246,10 +1268,17 @@ function drawChars(){
   btn('c'+i,k.name,x,y,cw,ch,{px:14*u,bg:sel?'#FFD23F':k.bg,lw:sel?3.5:2,flat:!sel,fn:()=>{SFX.tap();UI.charSel=i}})});
  gy+=2*(ch+8*u)+6*u;
  const pw=gw,ph=H-gy-74*u;panel(gx,gy,pw,Math.max(ph,118*u));
- statBars(c,gx+16*u,gy+22*u,pw*.58,u);
- const tx=gx+pw*.64,tw=pw*.33;
- const desc=c.desc;font(12.5*u,700);const words=[];let line='';for(const ch2 of desc){if(cx.measureText(line+ch2).width>tw){words.push(line);line=ch2}else line+=ch2}words.push(line);
- words.forEach((s,i)=>txt(s,tx,gy+22*u+i*19*u,12.5*u,'#46566A','left',700));
+ const phh=Math.max(ph,118*u),pad=16*u,rowH=Math.min(34*u,(phh-2*pad)/5);
+ statBarsNum(c,gx+14*u,gy+pad+rowH/2,pw*.48,u,rowH);
+ // right: good / weak / tip, spread over the panel height
+ const tx=gx+pw*.53,tw=pw*.45,info=CHAR_INFO[c.id]||[c.desc,'',''];const lab=[['とくい','#1D9E75'],['にがて','#C8303A'],['コツ','#2F64A3']];
+ const fs=12.5*u,lineH=16*u,chipW=44*u,chipH=17*u,avail=phh-2*pad;
+ rr(tx-10*u,gy+pad-2*u,1.5*u,avail+4*u,0,'rgba(30,43,60,.12)');
+ const secs=info.map((s,i)=>({i,ls:s?wrapChunks(s,tw-chipW-8*u,fs,700):[]})).filter(o=>o.ls.length);
+ const hs=secs.map(o=>Math.max(chipH,o.ls.length*lineH));const tot=hs.reduce((a,b)=>a+b,0);
+ const gap=secs.length>1?clamp((avail-tot)/(secs.length-1),4*u,22*u):0;let ty=gy+pad+Math.max(0,(avail-tot-gap*(secs.length-1))/2);
+ secs.forEach((o,k)=>{const i=o.i;rr(tx,ty,chipW,chipH,8.5*u,lab[i][1]);txt(lab[i][0],tx+chipW/2,ty+chipH/2,11*u,'#FFFFFF','center',900);
+  o.ls.forEach((l,j)=>txt(l,tx+chipW+7*u,ty+chipH/2+j*lineH,fs,'#1E2B3C','left',700));ty+=hs[k]+gap});
  btn('ok','けってい',gx+pw-170*u,H-62*u,170*u,46*u,{px:18*u,bg:'#FFD23F',fn:()=>{SFX.tap();ROOM.myChar=c.id;save();if(from==='lobby'){netSend({t:'set',char:c.id})}goScr(from)}});
 }
 function drawSettings(){
