@@ -175,19 +175,24 @@ const CHARS=[
   look:{skin:'#E9BE98',coat:'#7A8590',boot:'#4A3A30',mitt:'#5A6470',pants:'#3E4650',hair:'#1F1F24',hairStyle:'short',hat:'beanie',hoodrim:'#E88A3A',zip:1,brow:'thick',eyes:'calm'},bg:'#E2EADF'}
 ];
 // derived parameters
+const LAUNCH_H=1.15,BIAS0=.12;
+// horizontal distance of a throw (launch angle th, launch height h, optional drag k) until it falls to ground
+function throwRange(v,g,k,th,h){let x=0,y=h,vx=v*Math.cos(th),vy=v*Math.sin(th);const dt=1/240;for(let i=0;i<4000;i++){vy-=g*dt;if(k){const f=1-k*dt;vx*=f;vy*=f}x+=vx*dt;y+=vy*dt;if(y<=0)return x}return x}
+function solveGravity(v,R,h){let lo=.5,hi=200;for(let i=0;i<50;i++){const g=(lo+hi)/2;if(throwRange(v,g,0,PI/4,h)>R)lo=g;else hi=g}return(lo+hi)/2}
+function solveDrag(v,g,R,h){let lo=0,hi=3;for(let i=0;i<40;i++){const k=(lo+hi)/2;if(throwRange(v,g,k,PI/4,h)>R)lo=k;else hi=k}return(lo+hi)/2}
 CHARS.forEach(c=>{
  const[m,r,g,s,k]=c.st;
  c.scale=c.scale||1;c.wide=c.wide||1;
  c.spd=3.0+0.55*m;             // m/s
  c.cool=0.95-0.14*r;            // throw interval s
  c.v=13+3*s;                    // ball speed m/s
- c.rmax=12+6*g;                 // range at 45deg (m)
- c.g=c.v*c.v/c.rmax;            // gravity
+ c.rmax=12+4*g;                 // range at 45deg (m): 16,20,24,28,32
+ c.drag=0;c.g=solveGravity(c.v,c.rmax,LAUNCH_H*c.scale);
  c.make=1.3-0.18*k;             // seconds per snowball
  c.maxStock=5;c.ballR=.14;c.inv=1.3;c.crouchWalk=0;
  c.hitR=.36*c.scale*c.wide;c.hitH=1.5*c.scale;
  if(c.id==='kage'){c.maxStock=3;c.crouchWalk=.8}
- if(c.id==='tsurara'){c.g*=.55}
+ if(c.id==='tsurara'){c.g=c.v*c.v/(12+6*g)*.55;c.drag=solveDrag(c.v,c.g,c.rmax,LAUNCH_H*c.scale)}
  if(c.id==='popo'){c.ballR=.11}
  if(c.id==='daichi'){c.ballR=.22;c.inv=2.6}
 });
@@ -351,7 +356,10 @@ const STAGES=[
 function groundY(S,x,z){let y=0;if(!S.floors)return 0;for(const f of S.floors){
  if(Math.abs(x-f.x)<=f.w/2&&Math.abs(z-f.z)<=f.d/2)y=Math.max(y,f.h);
  else if(f.ramp&&Math.abs(x-f.x)<=f.ramp.w/2){const e=f.z+f.rs*f.d/2;const t=(z-e)*f.rs;if(t>=0&&t<=f.ramp.len)y=Math.max(y,f.h*(1-t/f.ramp.len))}}return y}
-function buildStage(st){
+const ZS=1; // stage depth scale (kept as before)
+function buildStage(st0){
+ const st=Object.assign({},st0,{hz:+(st0.hz*ZS).toFixed(2),walls:st0.walls.map(w=>[w[0],w[1]*ZS,w[2],w[3],w[4]]),rounds:st0.rounds.map(r=>[r[0],r[1]*ZS,r[2],r[3]]),
+  floors:(st0.floors||[]).map(f=>Object.assign({},f,{z:f.z*ZS,d:f.d*ZS})),ice:st0.ice?Object.assign({},st0.ice,{rz:st0.ice.rz*ZS}):null});
  const W=new Geo();const sx=st.hx,sz=st.hz;
  const gC=hex(st.ground);
  // sky dome (unlit): separate mesh
@@ -420,14 +428,14 @@ function buildStage(st){
   // shrine building behind the platform
   W.at(f.x,2.2,f.z-f.rs*(f.d/2+2.6)).box(6,4.4,3,hex('#C0392B'));roof(f.x,f.z-f.rs*(f.d/2+2.6),6,3,4.4,hex('#4A4A52'))}}
  // torii top beams (shrine)
- if(st.id==='shrine'){for(const s of[1,-1])for(const px of[-1.3,1.3]){G2.at(px,2.55,-6.4*s).ell(.22,.3,.22,hex('#FF9E40'),10,7);lights.push([px,-6.4*s])}for(const s of[1,-1]){W.at(0,3.35,-6.4*s).box(5.2,.28,.4,hex('#D2352B'));W.at(0,3.55,-6.4*s).box(5.8,.16,.5,hex('#222222'));W.at(0,2.85,-6.4*s).box(4.2,.18,.25,hex('#D2352B'))}}
+ if(st.id==='shrine'){for(const s of[1,-1])for(const px of[-1.3,1.3]){G2.at(px,2.55,-6.4*ZS*s).ell(.22,.3,.22,hex('#FF9E40'),10,7);lights.push([px,-6.4*ZS*s])}for(const s of[1,-1]){W.at(0,3.35,-6.4*ZS*s).box(5.2,.28,.4,hex('#D2352B'));W.at(0,3.55,-6.4*ZS*s).box(5.8,.16,.5,hex('#222222'));W.at(0,2.85,-6.4*ZS*s).box(4.2,.18,.25,hex('#D2352B'))}}
  // ice pond
  if(st.ice){const ic=st.ice;const n=40;const c0=hex('#BFE3F7'),c1=hex('#D8F0FC');for(let i2=0;i2<n;i2++){const a0=TAU*i2/n,a1=TAU*(i2+1)/n;W.at(ic.x,.02,ic.z).tri([0,0,0],[Math.sin(a0)*ic.rx,0,Math.cos(a0)*ic.rz],[Math.sin(a1)*ic.rx,0,Math.cos(a1)*ic.rz],[0,1,0],[0,1,0],[0,1,0],i2%5?c0:c1)}
   for(let i2=0;i2<5;i2++){const a=i2*1.3;W.at(ic.x+Math.sin(a)*ic.rx*.5,.03,ic.z+Math.cos(a)*ic.rz*.4,0,a,0).box(1.6,.01,.06,hex('#FFFFFF'))}}
  // plow road
  if(st.plow){W.at(0,.015,0).box(sx*2,.01,3.2,hex('#D7DEE7'));for(let x=-sx+1;x<sx;x+=3)W.at(x,.025,0).box(1.4,.01,.12,hex('#F5C542'))}
  // town street lines
- if(st.id==='town'){for(const s of[1,-1])W.at(0,.015,-10.4*s).box(sx*2,.01,.1,hex('#C9D2DC'))}
+ if(st.id==='town'){for(const s of[1,-1])W.at(0,.015,-10.4*ZS*s).box(sx*2,.01,.1,hex('#C9D2DC'))}
  // festival: paper lantern strings over the center
  if(st.night){for(const s of[1,-1])for(let i2=-4;i2<=4;i2++){G2.at(s*(sx+.9),2.6+Math.cos(i2*.7)*.15,i2*2.6).ell(.2,.26,.2,hex(i2%2?'#FF8F73':'#FFD27A'),8,6)}for(const s of[1,-1])W.at(s*(sx+.9),1.4,0).box(.08,2.8,.08,hex('#3A2C28'))}
  // setting sun / moon
@@ -538,7 +546,7 @@ function launch(p,yawOff){
  const yaw=p.yaw+(yawOff||0),pit=p.pitch+BIAS;
  const dx=Math.sin(yaw)*Math.cos(pit),dy=Math.sin(pit),dz=Math.cos(yaw)*Math.cos(pit);
  const jumbo=p.fx.jumbo>0;
- p.bc=(p.bc||0)+1;const b={id:p.id*100000+p.bc,x:p.x+f[0]*.35+rx*.22,y:1.15*s+(p.y||0),z:p.z+f[1]*.35+rz*.22,vx:dx*c.v,vy:dy*c.v,vz:dz*c.v,g:c.g,r:jumbo?.4:c.ballR,owner:p.id,team:p.team,dmg:jumbo?2:1,age:0};
+ p.bc=(p.bc||0)+1;const b={k:c.drag||0,id:p.id*100000+p.bc,x:p.x+f[0]*.35+rx*.22,y:1.15*s+(p.y||0),z:p.z+f[1]*.35+rz*.22,vx:dx*c.v,vy:dy*c.v,vz:dz*c.v,g:c.g,r:jumbo?.4:c.ballR,owner:p.id,team:p.team,dmg:jumbo?2:1,age:0};
  if(jumbo){b.vx*=.85;b.vy*=.85;b.vz*=.85}
  G.balls.push(b);if(G.net)(G._thr||(G._thr=[])).push(b);return b}
 function doThrow(p){
@@ -673,7 +681,7 @@ function simWorld(dt){
  for(const b of G.balls){
   const n=Math.max(1,Math.ceil(Math.hypot(b.vx,b.vy,b.vz)*dt/.15));const h=dt/n;
   for(let k=0;k<n&&!b.dead;k++){
-   b.vy-=b.g*h;b.vx+=G.wind*h;b.x+=b.vx*h;b.y+=b.vy*h;b.z+=b.vz*h;b.age+=h;
+   b.vy-=b.g*h;b.vx+=G.wind*h;if(b.k){const f=1-b.k*h;b.vx*=f;b.vy*=f;b.vz*=f}b.x+=b.vx*h;b.y+=b.vy*h;b.z+=b.vz*h;b.age+=h;
    if(b.y<b.r*.6){b.dead=1;splat(b.x,0.05,b.z,6);G.events.push({t:'miss',x:b.x,z:b.z});break}
    if(Math.abs(b.x)>S.hx+8||Math.abs(b.z)>S.hz+8||b.age>6){b.dead=1;break}
    const sb=solidAt(b.x,b.y,b.z,b.r);if(sb){b.dead=1;splat(b.x,b.y,b.z,9);G.events.push({t:'wall',x:b.x,z:b.z});
@@ -701,7 +709,11 @@ function endMatch(team,why){
 }
 
 // ---- AI ----
+function solveAimNum(c,d,dh){ // numeric (drag): low arc pitch so the ball reaches distance d at height dh
+ const at=(th)=>{let x=0,y=0,vx=c.v*Math.cos(th),vy=c.v*Math.sin(th);const dt=1/120;for(let i=0;i<800;i++){vy-=c.g*dt;const f=1-c.drag*dt;vx*=f;vy*=f;x+=vx*dt;y+=vy*dt;if(x>=d)return y;if(vy<0&&y<dh-3)return -99}return -99};
+ if(at(PI/4-.05)<dh)return null;let lo=-.6,hi=PI/4-.05;for(let i=0;i<24;i++){const m=(lo+hi)/2;if(at(m)<dh)lo=m;else hi=m}return hi-BIAS}
 function solveAim(c,dx,dz,dh){ // returns pitch (before bias) or null
+ if(c.drag)return solveAimNum(c,Math.hypot(dx,dz),dh);
  const d=Math.hypot(dx,dz),v=c.v,g=c.g;const v2=v*v,disc=v2*v2-g*(g*d*d+2*dh*v2);if(disc<0)return null;
  const th=Math.atan((v2-Math.sqrt(disc))/(g*d||.001));return th-BIAS}
 function aiTargets(p){
@@ -729,7 +741,7 @@ function huntGoal(p){
  const ang=a.side*rnd(.8,1.3),c=Math.cos(ang),s=Math.sin(ang);const rx=dx*c-dz*s,rz=dx*s+dz*c;const dist=clamp(p.c.rmax*.3,3,6);
  return[clamp(e.x+rx*dist,-G.S.hx+1,G.S.hx-1),clamp(e.z+rz*dist,-G.S.hz+1,G.S.hz-1)]}
 function aiLob(p,L){
- const c=p.c;let e=null,ed=1e9;for(const q of G.players)if(q.team!==p.team&&!q.out){const d=Math.hypot(q.x-p.x,q.z-p.z);if(d<ed&&d<c.rmax*.75&&d>3){ed=d;e=q}}
+ const c=p.c;if(c.drag)return;let e=null,ed=1e9;for(const q of G.players)if(q.team!==p.team&&!q.out){const d=Math.hypot(q.x-p.x,q.z-p.z);if(d<ed&&d<c.rmax*.75&&d>3){ed=d;e=q}}
  if(!e)return;const dx=e.x-p.x,dz=e.z-p.z,d=Math.hypot(dx,dz),v=c.v,g=c.g,h=(e.crouch?.7:1)*e.c.scale+(e.y||0)-1.15*c.scale-(p.y||0);
  const disc=v**4-g*(g*d*d+2*h*v*v);if(disc<0)return;const th=Math.atan((v*v+Math.sqrt(disc))/(g*d));if(th>1.35)return;
  const yaw=Math.atan2(dx,dz),pit=th-BIAS;
@@ -877,13 +889,13 @@ function netTakeOver(){
 function netApplySt(m){const p=G.players[m.p];if(!p||!p.remote||p.out)return;
  p.tx=m.x;p.tz=m.z;p.tyaw=m.yw;p.pitch=m.pt;const wasCr=p.crouch;p.crouch=!!m.c;p.making=m.m?.5:0;p.stock=m.s;}
 // ---- throws ----
-function netPackBall(b){return[b.id,+b.x.toFixed(2),+b.y.toFixed(2),+b.z.toFixed(2),+b.vx.toFixed(2),+b.vy.toFixed(2),+b.vz.toFixed(2),+b.g.toFixed(2),b.r,b.dmg,b.owner,b.team]}
+function netPackBall(b){return[b.k||0,b.id,+b.x.toFixed(2),+b.y.toFixed(2),+b.z.toFixed(2),+b.vx.toFixed(2),+b.vy.toFixed(2),+b.vz.toFixed(2),+b.g.toFixed(2),b.r,b.dmg,b.owner,b.team]}
 function netApplyThr(m){
- for(const a of m.b){if(G.balls.some(b=>b.id===a[0]))continue;
-  G.balls.push({id:a[0],x:a[1],y:a[2],z:a[3],vx:a[4],vy:a[5],vz:a[6],g:a[7],r:a[8],dmg:a[9],owner:a[10],team:a[11],age:0});
-  const p=G.players[a[10]];if(p){p.throwT=.32;if(G.net.role==='host'&&p.remote){p.thrown++}}
-  G.events.push({t:'throw',p:a[10]})}
- if(G.net.role==='host'){const p=G.players[m.b[0]&&m.b[0][10]];if(p&&p.remote){if(m.b.length>=3&&p.fx.way3>0)p.fx.way3--;if(m.b.some(a=>a[9]>1))p.fx.jumbo=0}}}
+ for(const a of m.b){if(G.balls.some(b=>b.id===a[1]))continue;
+  G.balls.push({k:a[0],id:a[1],x:a[2],y:a[3],z:a[4],vx:a[5],vy:a[6],vz:a[7],g:a[8],r:a[9],dmg:a[10],owner:a[11],team:a[12],age:0});
+  const p=G.players[a[11]];if(p){p.throwT=.32;if(G.net.role==='host'&&p.remote){p.thrown++}}
+  G.events.push({t:'throw',p:a[11]})}
+ if(G.net.role==='host'){const p=G.players[m.b[0]&&m.b[0][11]];if(p&&p.remote){if(m.b.length>=3&&p.fx.way3>0)p.fx.way3--;if(m.b.some(a=>a[10]>1))p.fx.jumbo=0}}}
 // ---- snapshots ----
 function netSnap(){
  const fl=p=>(p.crouch?1:0)|(p.making>0?2:0)|(p.out?4:0)|(p.fx.helmet?8:0)|(p.inv>0?16:0);
@@ -1274,7 +1286,7 @@ function trajectory(p){
  const c=p.c,s=c.scale,yaw=p.yaw,pit=p.pitch+BIAS;const rx=-Math.cos(yaw),rz=Math.sin(yaw);
  let x=p.x+Math.sin(yaw)*.35+rx*.22,y=1.15*s+(p.y||0),z=p.z+Math.cos(yaw)*.35+rz*.22;
  let vx=Math.sin(yaw)*Math.cos(pit)*c.v,vy=Math.sin(pit)*c.v,vz=Math.cos(yaw)*Math.cos(pit)*c.v;const jm=p.fx.jumbo>0?.85:1;vx*=jm;vy*=jm;vz*=jm;
- const pts=[];const h=1/60;for(let i=0;i<200;i++){vy-=c.g*h;vx+=(G.wind||0)*h;x+=vx*h;y+=vy*h;z+=vz*h;if(i%4===0)pts.push([x,y,z]);if(y<.05){return{pts,land:[x,.05,z],wall:false}}if(solidAt(x,y,z,.1)){return{pts,land:[x,y,z],wall:true}}}
+ const pts=[];const h=1/60;const kd=c.drag||0;for(let i=0;i<200;i++){vy-=c.g*h;vx+=(G.wind||0)*h;if(kd){const f=1-kd*h;vx*=f;vy*=f;vz*=f}x+=vx*h;y+=vy*h;z+=vz*h;if(i%4===0)pts.push([x,y,z]);if(y<.05){return{pts,land:[x,.05,z],wall:false}}if(solidAt(x,y,z,.1)){return{pts,land:[x,y,z],wall:true}}}
  return{pts,land:null}}
 function drawHUD(){
  const W=UI.W,H=UI.H,u=UI.u,me=G.me;
