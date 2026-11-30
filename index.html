@@ -1467,7 +1467,42 @@ function domInput(id,ph,max,x,y,w,h,onEnter,init){
   if(init!=null)el.value=init;el.style.pointerEvents='auto';el.style.position='absolute';DOMBOX.appendChild(el);DOMI[id]=el}
  el._enter=onEnter;
  Object.assign(el.style,{left:Math.round(x)+'px',top:Math.round(y)+'px',width:Math.round(w)+'px',height:Math.round(h)+'px',display:'block'});
- el._seen=UI.frame;return el}
+ el._seen=UI.frame;el._id=id;el.style.zIndex='1';if(TOUCH&&el===document.activeElement)typingPlace(el);return el}
+// ---- typing mode (touch): keep the screen as it is while the keyboard is open,
+// and show the box + its button in the part of the screen the keyboard does not cover
+const TYPE={cover:null,btn:null,lbl:null,until:0};
+const TYPE_LBL={name:'決定',code:'ルームに入る',chat:'送信'};
+function typingEl(){const a=document.activeElement;if(!a)return null;for(const k in DOMI)if(DOMI[k]===a)return a;return null}
+function typingDo(){const el=typingEl();if(!el)return;const f=el._enter;if(f)f(el.value);el.blur()}
+function typingInit(){
+ if(TYPE.cover)return;
+ const cv=document.createElement('div');Object.assign(cv.style,{position:'absolute',left:'0',top:'0',width:'100%',height:'100%',background:'rgba(20,32,48,.72)',pointerEvents:'auto',display:'none',zIndex:'2'});
+ const lb=document.createElement('div');Object.assign(lb.style,{position:'absolute',zIndex:'4',display:'none',fontSize:'14px',fontWeight:'900',fontFamily:FF,color:'#FFFFFF',pointerEvents:'none',whiteSpace:'nowrap',textShadow:'0 1px 3px #000'});
+ cv.addEventListener('pointerdown',e=>{e.preventDefault();const el=typingEl();if(el)el.blur()});
+ const b=document.createElement('button');b.type='button';
+ Object.assign(b.style,{position:'absolute',zIndex:'5',display:'none',boxSizing:'border-box',fontSize:'16px',fontWeight:'900',fontFamily:FF,color:'#1E2B3C',background:'#FFD23F',border:'2.5px solid #1E2B3C',borderRadius:'12px',padding:'0 8px',pointerEvents:'auto',whiteSpace:'nowrap'});
+ // pointerdown + preventDefault: works on the first tap, without closing the keyboard first
+ b.addEventListener('pointerdown',e=>{e.preventDefault();typingDo()});
+ b.addEventListener('click',e=>e.preventDefault());
+ DOMBOX.appendChild(cv);DOMBOX.appendChild(lb);DOMBOX.appendChild(b);TYPE.cover=cv;TYPE.btn=b;TYPE.lbl=lb;
+ DOMBOX.addEventListener('focusin',()=>{TYPE.until=0});
+ DOMBOX.addEventListener('focusout',()=>{TYPE.until=performance.now()+800;setTimeout(()=>{if(!typingEl()){TYPE.cover.style.display='none';TYPE.btn.style.display='none';TYPE.lbl.style.display='none';scrollTo(0,0)}},0)});
+ const vv=window.visualViewport;const fix=()=>{if(typingEl()&&(scrollX||scrollY))scrollTo(0,0)};
+ if(vv){vv.addEventListener('resize',fix);vv.addEventListener('scroll',fix)}addEventListener('scroll',fix);
+}
+function typingPlace(el){
+ typingInit();
+ const W=UI.W,H=UI.H,vv=window.visualViewport;const vis=Math.max(80,vv?vv.height:innerHeight);
+ let rx=0,ry=0,rw=W,rh=H;
+ if(UI.rot===1){rw=Math.min(W,vis)}else if(UI.rot===-1){rw=Math.min(W,vis);rx=W-rw}else{rh=Math.min(H,vis)}
+ const ih=46,bw=TYPE_LBL[el._id]&&TYPE_LBL[el._id].length>3?128:92,gap=8;
+ const iw=Math.max(120,Math.min(520,rw-24-bw-gap));const x=rx+(rw-iw-bw-gap)/2,y=ry+Math.max(6,Math.min(rh*.3,(rh-ih)/2));
+ Object.assign(el.style,{left:Math.round(x)+'px',top:Math.round(y)+'px',width:Math.round(iw)+'px',height:ih+'px',zIndex:'4'});
+ TYPE.lbl.textContent=el.placeholder;Object.assign(TYPE.lbl.style,{left:Math.round(x)+'px',top:Math.round(y-26)+'px',display:y>=30?'block':'none'});
+ TYPE.btn.textContent=TYPE_LBL[el._id]||'決定';
+ Object.assign(TYPE.btn.style,{left:Math.round(x+iw+gap)+'px',top:Math.round(y)+'px',width:bw+'px',height:ih+'px',display:'block'});
+ TYPE.cover.style.display='block';
+}
 function domHideUnseen(){for(const k in DOMI){const el=DOMI[k];if(el._seen!==UI.frame&&el.style.display!=='none'){el.style.display='none';el.blur()}}}
 function wrapText(s,maxW,px,w){font(px,w);const out=[];let line='';for(const ch of s){if(cx.measureText(line+ch).width>maxW&&line){out.push(line);line=ch}else line+=ch}if(line)out.push(line);return out}
 
@@ -1493,42 +1528,56 @@ function drawOnline(){
  else if(NET.err)fitTxt(NET.err,W/2,y,14*u,w,'#C8303A','center',800);
  else txt('QRコードで来たときは「ルームに入る」を押してね',W/2,y,12*u,'#5C6F86','center',700);
 }
+function teamFull(t){return NET.members.filter(k=>k.team===t).length+(t?NET.cfg.cpuR:NET.cfg.cpuB)>=5}
 function memberRow(m,x,y,w,h){
  const u=UI.u;const me=m.id===NET.you,host=m.id===NET.host,muted=NET.muted[m.id];
- rr(x,y,w,h,8*u,me?'rgba(255,210,63,.55)':'rgba(255,255,255,.9)','rgba(30,43,60,.25)',1.5);
+ const ed=UI.teamEdit&&(netIsHost()||me);
+ rr(x,y,w,h,8*u,me?'rgba(255,210,63,.55)':'rgba(255,255,255,.9)',ed?'#2F64A3':'rgba(30,43,60,.25)',ed?2.5:1.5);
  const c=CHARS.find(k=>k.id===m.char)||CHARS[0];
  fitTxt((host?'★':'')+m.name+(muted?'（非表示）':''),x+6*u,y+h/2+1,13*u,w*.56,host?'#8A5A0B':'#1E2B3C','left',900);
  fitTxt(c.name,x+w*.68,y+h/2+1,11*u,w*.26,'#5C6F86','center',700);
- if(m.ready&&!host)txt('OK',x+w-6*u,y+h/2+1,11*u,'#1D9E75','right',900);
+ if(m.ready&&!host)txt('OK',x+w-(ed?20:6)*u,y+h/2+1,11*u,'#1D9E75','right',900);
+ if(UI.teamEdit){
+  if(ed){txt('⇄',x+w-5*u,y+h/2+1,12*u,'#2F64A3','right',900);
+   UI.btns.push({id:'m'+m.id,x,y,w,h,fn:()=>{const to=1-m.team;if(teamFull(to)){UI.toast={s:(to?'赤':'青')+'チームは5人でいっぱいです',t:2};return}SFX.tap();
+    if(me)netSend({t:'set',team:to,ready:false});else netSend({t:'move',id:m.id,team:to})}})}
+  else UI.btns.push({id:'m'+m.id,x,y,w,h,fn:()=>{UI.toast={s:'ほかの人を動かせるのはホストだけです',t:2}}});
+  return}
  if(!me)UI.btns.push({id:'m'+m.id,x,y,w,h,fn:()=>{NET.muted[m.id]=!NET.muted[m.id];UI.toast={s:NET.muted[m.id]?m.name+' さんのメッセージを非表示にしました':m.name+' さんのメッセージを表示します',t:2}}})}
 function drawLobby(){
  const W=UI.W,H=UI.H,u=UI.u;
  if(NET.phase==='off'){goScr('online');return}
+ if(UI._lobbyF!==UI.frame-1)UI.teamEdit=false;UI._lobbyF=UI.frame;
  btn('leave','退出',12*u,10*u,70*u,34*u,{px:14*u,flat:1,fn:()=>{UI.confirm={s:'ルームから出ますか？',yes:()=>{netClose();goScr('online')}}}});
  txt('ルーム '+NET.code,96*u,27*u,20*u,'#1E2B3C','left',900,'rgba(255,255,255,.9)',6*u);
  font(20*u,900);const cw=cx.measureText('ルーム '+NET.code).width;
  btn('invite','招待する',96*u+cw+14*u,10*u,96*u,34*u,{px:14*u,bg:'#FFD23F',flat:1,fn:()=>{SFX.tap();UI.overlay='invite'}});
  // teams
- const lx=12*u,lw=W*.54-18*u,ly=52*u,lh=H-ly-74*u;panel(lx,ly,lw,lh);
+ const lx=12*u,lw=W*.54-18*u,ly=52*u,lh=H-ly-(netIsHost()?90:74)*u;panel(lx,ly,lw,lh);
  const colW=(lw-30*u)/2,rowH=Math.min(28*u,(lh-64*u)/5.4);
  for(const t of[0,1]){const cx0=lx+10*u+t*(colW+10*u);
   const ms=NET.members.filter(m=>m.team===t);const ncp0=t?NET.cfg.cpuR:NET.cfg.cpuB;const total=ms.length+ncp0;
   txt((t?'赤チーム ':'青チーム ')+total+'人',cx0+colW/2,ly+16*u,14*u,total>5?'#C8303A':t?'#C8303A':'#2F64A3','center',900);
   let y=ly+30*u;
   for(const m of ms){memberRow(m,cx0,y,colW,rowH-3*u);y+=rowH}
-  const ncp=t?NET.cfg.cpuR:NET.cfg.cpuB;for(let i=0;i<ncp;i++){rr(cx0,y,colW,rowH-3*u,8*u,'rgba(227,238,248,.9)','rgba(30,43,60,.2)',1.5);txt('CP',cx0+colW/2,y+(rowH-3*u)/2+1,12*u,'#5C6F86','center',800);y+=rowH}}
+  const ncp=t?NET.cfg.cpuR:NET.cfg.cpuB;for(let i=0;i<ncp;i++){rr(cx0,y,colW,rowH-3*u,8*u,'rgba(227,238,248,.9)','rgba(30,43,60,.2)',1.5);txt('CP',cx0+colW/2,y+(rowH-3*u)/2+1,12*u,'#5C6F86','center',800);
+   if(UI.teamEdit&&netIsHost()){rr(cx0,y,colW,rowH-3*u,8*u,null,'#2F64A3',2.5);txt('⇄',cx0+colW-5*u,y+(rowH-3*u)/2+1,12*u,'#2F64A3','right',900);
+    UI.btns.push({id:'cp'+t+i,x:cx0,y,w:colW,h:rowH-3*u,fn:()=>{const to=1-t;if(teamFull(to)){UI.toast={s:(to?'赤':'青')+'チームは5人でいっぱいです',t:2};return}SFX.tap();
+     const c=Object.assign({},NET.cfg);if(t){c.cpuR--;c.cpuB++}else{c.cpuB--;c.cpuR++}netSend({t:'cfg',cfg:c})}})}
+   y+=rowH}}
  const c=NET.cfg;const sum='ライフ♡'+c.lives+'・'+(c.time/60)+'分・'+(STAGES[c.stage]||STAGES[0]).name+'・CP'+CPU_LV[c.cpu].name;
- fitTxt(sum,lx+lw/2,ly+lh-16*u,12*u,lw-20*u,'#46566A','center',800);
+ if(UI.teamEdit)fitTxt(netIsHost()?'動かしたい人をタップすると、反対のチームへ移ります':'自分をタップすると、反対のチームへ移ります',lx+lw/2,ly+lh-16*u,12*u,lw-20*u,'#2F64A3','center',900);
+ else fitTxt(sum,lx+lw/2,ly+lh-16*u,12*u,lw-20*u,'#46566A','center',800);
  // my buttons
  const me=NET.members.find(m=>m.id===NET.you);const by=H-62*u,bh=42*u;let bx=12*u;const bw=(lw-20*u)/3;
  if(me){
-  btn('team','チームを変える',bx,by,bw,bh,{px:13*u,fn:()=>{SFX.tap();netSend({t:'set',team:1-me.team,ready:false})}});bx+=bw+10*u;
+  btn('team',UI.teamEdit?'入れ替え完了':'チームを変える',bx,by,bw,bh,{px:13*u,bg:UI.teamEdit?'#9BD13B':'#FFFFFF',fn:()=>{SFX.tap();UI.teamEdit=!UI.teamEdit}});bx+=bw+10*u;
   const mc=CHARS.find(k=>k.id===me.char)||CHARS[0];
   btn('mychar','キャラ：'+mc.name,bx,by,bw,bh,{px:13*u,fn:()=>{SFX.tap();UI.charSel=CHARS.indexOf(mc);UI.charsFrom='lobby';goScr('chars')}});bx+=bw+10*u;
   if(netIsHost()){const why=netCanStart();
    btn('hstart','ゲーム開始',bx,by,bw,bh,{px:15*u,bg:why?'#E3E7EC':'#FFD23F',fn:()=>{if(why){UI.toast={s:why,t:2.2};return}netSend({t:'start',roster:netBuildRoster()})}});
-   if(why)fitTxt(why,lx+lw/2,by-12*u,11.5*u,lw,'#C8303A','center',800);
-   btn('hcfg','ルーム設定',lx+lw-96*u-10*u,ly+lh-58*u,96*u,30*u,{px:12.5*u,flat:1,bg:'#FFFFFF',fn:()=>{SFX.tap();UI.overlay='hostcfg'}});
+   if(why)fitTxt(why,lx+lw/2,(ly+lh+by)/2+1,11.5*u,lw,'#C8303A','center',800);
+   if(!UI.teamEdit)btn('hcfg','ルーム設定',lx+lw-96*u-10*u,ly+lh-58*u,96*u,30*u,{px:12.5*u,flat:1,bg:'#FFFFFF',fn:()=>{SFX.tap();UI.overlay='hostcfg'}});
   }else btn('ready',me.ready?'準備OK！':'準備OKにする',bx,by,bw,bh,{px:14*u,bg:me.ready?'#9BD13B':'#FFD23F',fn:()=>{SFX.tap();netSend({t:'set',ready:!me.ready})}});
  }
  // chat
@@ -1581,6 +1630,7 @@ let BOOT_ERR=null;
 const TOUCH=(()=>{try{return('ontouchstart' in window)||navigator.maxTouchPoints>0||matchMedia('(pointer: coarse)').matches}catch(e){return false}})();
 function rotCss(){const iw=innerWidth,ih=innerHeight;return UI.rot===1?'translate('+iw+'px,0) rotate(90deg)':UI.rot===-1?'translate(0,'+ih+'px) rotate(-90deg)':'none'}
 function resize(force){
+ if(!force&&TOUCH&&(typingEl()||performance.now()<TYPE.until))return; // keyboard open: keep the layout
  const iw=innerWidth,ih=innerHeight;const dpr=window.devicePixelRatio||1;
  const rot=TOUCH&&ih>iw*1.05?(SET.flip?-1:1):0;
  const W=rot?ih:iw,H=rot?iw:ih;
